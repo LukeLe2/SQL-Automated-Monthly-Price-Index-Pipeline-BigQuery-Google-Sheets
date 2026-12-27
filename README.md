@@ -24,8 +24,7 @@ Due to SQL access boundaries and governance constraints (no direct cross-source 
 The synced reporting layer feeds two complementary views for pricing reviews:
 - **Service & regional benchmark table:** Tracks SKU coverage, weighted vs. unweighted indices, and competitor variances across services.
 - **Annual multi-state & trajectory view:** Combines a state-level matrix (`Q1`, `Q4`, `YoY Δ` across US states) with channel drift trajectories against scraped competitors.
-<img width="2688" height="1512" alt="Gemini_Generated_Image (2)" src="https://github.com/user-attachments/assets/c69062a0-2b28-4910-a24f-adbfa072710a" />
-<img width="2688" height="1512" alt="Gemini_Generated_Image (4)" src="https://github.com/user-attachments/assets/d34caa69-159f-4931-9796-999a6516da60" />
+<img width="2688" height="1512" alt="Gemini_Generated_Image (9)" src="https://github.com/user-attachments/assets/be8ebc8b-95aa-4097-806b-9a2a2e6f9266" />
 
 
 

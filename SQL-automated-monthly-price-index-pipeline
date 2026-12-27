@@ -1,19 +1,16 @@
 CREATE OR REPLACE TABLE `pricing_portfolio.monthly_price_index` AS
 
-WITH
--- 1. Unnest daily price history & filter outliers (0.5x - 2.0x vs reference)
-flattened_prices AS (
+WITH flattened_prices AS (
   SELECT
     p.month_start,
     p.state_code,
     p.service_channel,
     p.sku_id,
-    p.entity_type,              -- 'OUR_BRAND' | 'COMP_SCRAPED'
-    p.competitor_name,          -- NULL for own services, competitor name for scraped data
+    p.entity_type,
+    p.competitor_name,
     p.unit_price,
     p.base_ref_price,
-    COALESCE(p.units_sold, 0) AS units_sold,
-    SAFE_DIVIDE(p.unit_price, NULLIF(p.base_ref_price, 0)) AS price_ratio
+    COALESCE(p.units_sold, 0) AS units_sold
   FROM `pricing_portfolio.daily_price_snapshots` AS d,
   UNNEST(d.price_history) AS p
   WHERE p.base_ref_price > 0
@@ -21,7 +18,6 @@ flattened_prices AS (
     AND SAFE_DIVIDE(p.unit_price, p.base_ref_price) BETWEEN 0.5 AND 2.0
 ),
 
--- 2. Reconcile on common keys & track coverage
 reconciled_keys AS (
   SELECT
     month_start,
@@ -31,16 +27,13 @@ reconciled_keys AS (
     MAX(IF(entity_type = 'OUR_BRAND', unit_price, NULL)) AS our_price,
     MAX(IF(entity_type = 'OUR_BRAND', base_ref_price, NULL)) AS ref_price,
     MAX(IF(entity_type = 'OUR_BRAND', units_sold, NULL)) AS units_sold,
-    AVG(IF(entity_type = 'COMP_SCRAPED', unit_price, NULL)) AS scraped_comp_avg_price,
-    COUNT(DISTINCT IF(entity_type = 'OUR_BRAND', sku_id, NULL)) AS our_sku_cnt,
-    COUNT(DISTINCT IF(entity_type = 'COMP_SCRAPED', CONCAT(competitor_name, ':', sku_id), NULL)) AS comp_pair_cnt
+    AVG(IF(entity_type = 'COMP_SCRAPED', unit_price, NULL)) AS scraped_comp_avg_price
   FROM flattened_prices
   GROUP BY month_start, state_code, service_channel, sku_id
   HAVING our_price IS NOT NULL
-     AND ref_price IS NOT NULL
+    AND ref_price IS NOT NULL
 ),
 
--- 3. Compute Base-100 indices (unweighted vs. volume-weighted) & reconstructed revenue
 monthly_indices AS (
   SELECT
     month_start,
@@ -49,45 +42,33 @@ monthly_indices AS (
     COUNT(DISTINCT sku_id) AS reconciled_skus,
     SUM(units_sold) AS total_units,
     SUM(our_price * units_sold) AS ca_recompose,
-
-    -- Unweighted index (Base 100)
     SAFE_DIVIDE(AVG(our_price), AVG(ref_price)) * 100 AS unweighted_index,
-
-    -- Volume-weighted index (Base 100)
     SAFE_DIVIDE(SUM(our_price * units_sold), SUM(ref_price * units_sold)) * 100 AS weighted_index,
-
-    -- Scraped competitor average index (Base 100 against the same reference)
     SAFE_DIVIDE(SUM(scraped_comp_avg_price * units_sold), SUM(ref_price * units_sold)) * 100 AS scraped_comp_weighted_index
   FROM reconciled_keys
   GROUP BY month_start, state_code, service_channel
-  HAVING reconciled_skus >= 50   -- Coverage guardrail (adjust to scope)
-),
-
--- 4. Quarterly / annual evolution (YoY delta) for executive reporting
-final_output AS (
-  SELECT
-    FORMAT_DATE('%Y-%m', month_start) AS year_month,
-    EXTRACT(YEAR FROM month_start) AS year,
-    CONCAT('Q', CAST(EXTRACT(QUARTER FROM month_start) AS STRING)) AS quarter,
-    state_code,
-    service_channel,
-    reconciled_skus,
-    total_units,
-    ROUND(ca_recompose, 2) AS ca_recompose,
-    ROUND(unweighted_index, 2) AS unweighted_index,
-    ROUND(weighted_index, 2) AS weighted_index,
-    ROUND(scraped_comp_weighted_index, 2) AS scraped_comp_weighted_index,
-    ROUND(weighted_index - scraped_comp_weighted_index, 2) AS gap_vs_scraped_pts,
-    ROUND(
-      weighted_index - LAG(weighted_index, 12) OVER (
-        PARTITION BY state_code, service_channel
-        ORDER BY month_start
-      ),
-      2
-    ) AS yoy_delta_pts
-  FROM monthly_indices
+  HAVING reconciled_skus >= 50
 )
 
-SELECT *
-FROM final_output
+SELECT
+  FORMAT_DATE('%Y-%m', month_start) AS year_month,
+  EXTRACT(YEAR FROM month_start) AS year,
+  CONCAT('Q', CAST(EXTRACT(QUARTER FROM month_start) AS STRING)) AS quarter,
+  state_code,
+  service_channel,
+  reconciled_skus,
+  total_units,
+  ROUND(ca_recompose, 2) AS ca_recompose,
+  ROUND(unweighted_index, 2) AS unweighted_index,
+  ROUND(weighted_index, 2) AS weighted_index,
+  ROUND(scraped_comp_weighted_index, 2) AS scraped_comp_weighted_index,
+  ROUND(weighted_index - scraped_comp_weighted_index, 2) AS gap_vs_scraped_pts,
+  ROUND(
+    weighted_index - LAG(weighted_index, 12) OVER (
+      PARTITION BY state_code, service_channel
+      ORDER BY month_start
+    ),
+    2
+  ) AS yoy_delta_pts
+FROM monthly_indices
 ORDER BY month_start DESC, state_code, service_channel;

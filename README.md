@@ -17,7 +17,7 @@ Due to SQL access boundaries and governance constraints (no direct cross-source 
 - **Unweighted Index (Base 100):** Average unit price ratio for sanity-checking long-tail SKU drift.
 - **Recomposed Revenue (`CA_recompose`):** Reference price multiplied by volume to quantify exposure.
 - **Coverage Thresholds:** Minimum SKU count per store/service before publishing an index.
-<img width="2688" height="1512" alt="Gemini_Generated_Image (10)" src="https://github.com/user-attachments/assets/0c8b80dc-465d-4e64-9f14-7ae7bd532dbf" />
+<img width="2688" height="1512" alt="Gemini_Generated_Image (11)" src="https://github.com/user-attachments/assets/a2ccceea-9dc9-4086-8aa9-c742cc5b3fc4" />
 
 
 
